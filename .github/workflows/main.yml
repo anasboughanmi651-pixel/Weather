@@ -62,6 +62,13 @@ jobs:
       - name: Locate project
         run: |
           GW="$(find . -maxdepth 3 -name gradlew -type f -not -path '*/node_modules/*' | head -n 1)"
+          if [ -z "$GW" ]; then
+            # Fallback: the project was uploaded as a .zip file instead of extracted files.
+            for Z in ./*.zip; do
+              if [ -f "$Z" ]; then echo "Extracting $Z"; unzip -q -o "$Z" -d _src; fi
+            done
+            GW="$(find . -maxdepth 4 -name gradlew -type f | head -n 1)"
+          fi
           if [ -z "$GW" ]; then echo "::error::gradlew not found in the repository"; ls -R | head -50; exit 1; fi
           DIR="$(cd "$(dirname "$GW")" && pwd)"
           echo "Project dir: $DIR"
