@@ -30,15 +30,30 @@ jobs:
           java-version: 21
 
       # The ubuntu runner already ships the Android SDK, so we only add what this project needs.
-      - name: Install SDK platform 37 and build-tools 37.0.0
+      # The exact package id for API 37 can differ (android-37 / android-37.0), so we discover it.
+      - name: Install SDK platform 37 and build-tools 37
         run: |
           SDKM="$(command -v sdkmanager || true)"
           if [ -z "$SDKM" ]; then SDKM="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"; fi
           echo "Using $SDKM (ANDROID_HOME=$ANDROID_HOME)"
           set +o pipefail
-          yes | "$SDKM" --licenses > /dev/null || true
+          yes | "$SDKM" --licenses > /dev/null 2>&1 || true
           set -o pipefail
-          "$SDKM" "platforms;android-37" "build-tools;37.0.0"
+          PLAT=""; BT=""; CH=""
+          for channel in 0 1 2 3; do
+            LIST="$("$SDKM" --list --channel=$channel 2>/dev/null || true)"
+            PLAT="$(echo "$LIST" | grep -oE 'platforms;android-37[0-9.]*' | sort -uV | head -n 1 || true)"
+            BT="$(echo "$LIST" | grep -oE 'build-tools;37\.0\.0' | head -n 1 || true)"
+            if [ -z "$BT" ]; then BT="$(echo "$LIST" | grep -oE 'build-tools;37\.[0-9.]+' | sort -uV | tail -n 1 || true)"; fi
+            if [ -n "$PLAT" ]; then CH="$channel"; break; fi
+          done
+          echo "Platform: '$PLAT'  Build-tools: '$BT'  channel: '$CH'"
+          if [ -z "$PLAT" ]; then
+            echo "::error::No platforms;android-37* package found. Available platforms:"
+            "$SDKM" --list --channel=3 2>/dev/null | grep -E "platforms;" || true
+            exit 1
+          fi
+          "$SDKM" --channel="$CH" "$PLAT" ${BT:+"$BT"}
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
